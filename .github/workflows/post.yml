@@ -1,0 +1,39 @@
+name: SNS daily post
+on:
+  schedule:
+    - cron: "53 10 * * *"   # 19:53 KST; GitHub may start it late
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "yes = really post / no = test only"
+        default: "no"
+permissions:
+  contents: write
+concurrency: sns-post
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post
+        env:
+          LIVE: ${{ github.event_name == 'schedule' && 'yes' || inputs.live }}
+          IMAGE_BASE: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/images
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          TH_TOKEN: ${{ secrets.TH_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+        run: python3 post.py
+      - name: Remember what was posted
+        if: always()
+        run: |
+          [ -f posted.json ] || exit 0
+          git config user.name "runwar-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add posted.json
+          git diff --cached --quiet || { git commit -m "Record posted items"; git pull --rebase; git push; }
