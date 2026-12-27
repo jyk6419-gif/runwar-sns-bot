@@ -24,16 +24,17 @@ jobs:
           TH_TOKEN: ${{ secrets.TH_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
-          X_API_KEY: ${{ secrets.X_API_KEY }}
-          X_API_SECRET: ${{ secrets.X_API_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
         run: python3 post.py
       - name: Remember what was posted
         if: always()
         run: |
-          [ -f posted.json ] || exit 0
+          for f in posted.json x_token.enc.json; do [ -f "$f" ] && git add "$f"; done
+          git diff --cached --quiet && exit 0
           git config user.name "runwar-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add posted.json
-          git diff --cached --quiet || { git commit -m "Record posted items"; git pull --rebase; git push; }
+          git commit -m "Record posted items"
+          for i in 1 2 3 4; do git pull --rebase && git push && exit 0; sleep 5; done
+          exit 1

@@ -1,14 +1,15 @@
 """RUN WAR SNS bot: posts today's approved item once to each platform. Python stdlib only."""
-import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, hashlib, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timedelta, timezone
 E = os.environ.get
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(ROOT, "posted.json")
+XFILE = os.path.join(ROOT, "x_token.enc.json")
 IG, TH, FB, X = (E("IG_API", "https://graph.instagram.com/v26.0"), E("TH_API", "https://graph.threads.net/v1.0"),
                  E("FB_API", "https://graph.facebook.com/v26.0"), E("X_API", "https://api.x.com/2"))
 WAIT = float(E("POLL_SECONDS", "5"))
 NEEDS = {"instagram": ["IG_TOKEN"], "threads": ["TH_TOKEN"], "facebook": ["FB_PAGE_ID", "FB_PAGE_TOKEN"],
-         "x": ["X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"]}
+         "x": ["X_CLIENT_ID", "X_CLIENT_SECRET", "X_REFRESH_TOKEN"]}
 
 def call(method, url, data=None, headers=None):
     req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
@@ -46,25 +47,35 @@ def facebook(text, url, path):
     r = meta("POST", f"{FB}/{E('FB_PAGE_ID')}/photos", E("FB_PAGE_TOKEN"), url=url, caption=text)
     return r.get("post_id") or r["id"]
 
-def oauth1(method, url):
-    q = lambda s: urllib.parse.quote(str(s), safe="~")
-    o = {"oauth_consumer_key": E("X_API_KEY"), "oauth_nonce": uuid.uuid4().hex, "oauth_signature_method": "HMAC-SHA1",
-         "oauth_timestamp": str(int(time.time())), "oauth_token": E("X_ACCESS_TOKEN"), "oauth_version": "1.0"}
-    base = "&".join([method, q(url), q("&".join(f"{q(k)}={q(v)}" for k, v in sorted(o.items())))])
-    key = f"{q(E('X_API_SECRET'))}&{q(E('X_ACCESS_SECRET'))}"
-    o["oauth_signature"] = base64.b64encode(hmac.new(key.encode(), base.encode(), hashlib.sha1).digest()).decode()
-    return "OAuth " + ", ".join(f'{q(k)}="{q(v)}"' for k, v in sorted(o.items()))
+def crypt(data, mode):
+    """AES-256 through openssl; the key is the app's client secret, which exists only in GitHub Secrets."""
+    r = subprocess.run(["openssl", "enc", mode, "-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-a", "-A", "-pass", "env:X_CLIENT_SECRET"],
+                       input=data.encode(), capture_output=True)
+    if r.returncode: raise RuntimeError("could not read or write the saved X token")
+    return r.stdout.decode()
+
+def x_token():
+    """X refresh tokens work once: save the new one, encrypted, before anything else is done."""
+    seed = E("X_REFRESH_TOKEN"); tag = hashlib.sha256(seed.encode()).hexdigest()[:16]; refresh = seed
+    if os.path.exists(XFILE):
+        saved = json.load(open(XFILE))
+        if saved["seed"] == tag: refresh = crypt(saved["token"], "-d")   # a newly entered secret wins over the file
+    basic = base64.b64encode(f"{E('X_CLIENT_ID')}:{E('X_CLIENT_SECRET')}".encode()).decode()
+    r = call("POST", f"{X}/oauth2/token", urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh}).encode(),
+             {"Authorization": f"Basic {basic}", "Content-Type": "application/x-www-form-urlencoded"})
+    if r.get("refresh_token"):
+        with open(XFILE, "w") as f: json.dump({"seed": tag, "token": crypt(r["refresh_token"], "-e")}, f)
+    return r["access_token"]
 
 def x(text, url, path):
+    auth = {"Authorization": f"Bearer {x_token()}"}
     b = uuid.uuid4().hex; img = open(path, "rb").read()
     body = (f'--{b}\r\nContent-Disposition: form-data; name="media_category"\r\n\r\ntweet_image\r\n'
             f'--{b}\r\nContent-Disposition: form-data; name="media"; filename="image.jpg"\r\nContent-Type: image/jpeg\r\n\r\n'
             ).encode() + img + f"\r\n--{b}--\r\n".encode()
-    u = f"{X}/media/upload"
-    m = call("POST", u, body, {"Authorization": oauth1("POST", u), "Content-Type": f"multipart/form-data; boundary={b}"})["data"]["id"]
-    u = f"{X}/tweets"
-    return call("POST", u, json.dumps({"text": text, "media": {"media_ids": [m]}}).encode(),
-                {"Authorization": oauth1("POST", u), "Content-Type": "application/json"})["data"]["id"]
+    m = call("POST", f"{X}/media/upload", body, {**auth, "Content-Type": f"multipart/form-data; boundary={b}"})["data"]["id"]
+    return call("POST", f"{X}/tweets", json.dumps({"text": text, "media": {"media_ids": [m]}}).encode(),
+                {**auth, "Content-Type": "application/json"})["data"]["id"]
 
 def main():
     today = E("POST_DATE") or datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")
