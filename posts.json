@@ -2,25 +2,25 @@
  {
   "date": "2026-12-28",
   "image": "2026-12-28.jpg",
-  "approved": true,
+  "approved": false,
   "text": "지난주 우리 동네에서 가장 많이 달린 사람은 누구일까요?\n1위가 바뀌면 지도 색도 바뀝니다."
  },
  {
   "date": "2026-12-29",
   "image": "2026-12-29.jpg",
-  "approved": true,
+  "approved": false,
   "text": "앞사람과 2km 차이라면, 오늘 한 번 더 뛰시겠어요?\n전국 순위도, 동네 순위도 볼 수 있습니다."
  },
  {
   "date": "2026-12-30",
   "image": "2026-12-30.jpg",
-  "approved": true,
+  "approved": false,
   "text": "달리면 포인트가 쌓이고, 그 포인트로 내 러너를 꾸밉니다.\n14명 중 누구를 고르시겠어요?"
  },
  {
   "date": "2026-12-31",
   "image": "2026-12-31.jpg",
-  "approved": true,
+  "approved": false,
   "text": "이번 달 몇 km 뛰셨나요?\n달력으로 한눈에 봅니다. 가민도 연동됩니다."
  },
  {
@@ -38,7 +38,7 @@
  {
   "date": "2027-01-03",
   "image": "2027-01-03.jpg",
-  "approved": true,
+  "approved": false,
   "text": "이번 주 순위가 곧 마감됩니다.\n마지막으로 한 번 더 뛰실 분?"
  }
 ]
