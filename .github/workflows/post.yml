@@ -1,7 +1,7 @@
 name: SNS daily post
 on:
   schedule:
-    - cron: "53 10 * * *"   # 19:53 KST; GitHub may start it late
+    - cron: "0 6 * * *"   # 15:00 KST; GitHub may start it late
   workflow_dispatch:
     inputs:
       live:
